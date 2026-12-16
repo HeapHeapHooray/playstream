@@ -4,8 +4,8 @@ Simple bash scripts to open video streams in `mpv` using `yt-dlp`, either in a d
 
 ## Scripts
 
-- **`playstream.sh`** — Opens a video stream URL in `mpv` via `yt-dlp`.
-- **`playstream-cli.sh`** — Opens a video stream URL inside the terminal using `mpv` (`--vo=tct` by default, with fallback to `caca` and override via `PLAYSTREAM_VO` or `--vo=...`).
+- **`playstream.sh`** — Opens a video stream URL in `mpv` via `yt-dlp` (defaults to up to 1080p non-AV1 for fast startup; override with `PLAYSTREAM_FORMAT` or `--ytdl-format=...`).
+- **`playstream-cli.sh`** — Opens a video stream URL inside the terminal using `mpv` (`--vo=tct` by default, with fallback to `caca`; defaults to up to 360p for fast loading and suppresses clashing terminal/stderr logs unless `PLAYSTREAM_DEBUG=1`).
 - **`setup.sh`** — Installs required dependencies (`mpv`, `ffmpeg`, `python3`, `yt-dlp`), installs the scripts to `~/.local/share/playstream`, and configures `playstream` and `playstream-cli` aliases in `~/.bashrc`.
 
 ## Quick Install (Remote)

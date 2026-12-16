@@ -8,8 +8,10 @@ Usage: playstream-cli [mpv-options...] <url>
 Open a video stream inside the terminal in mpv using yt-dlp.
 
 Environment variables:
-  PLAYSTREAM_VO   Terminal video output driver (default: tct, fallback: caca).
-                  Common values: tct, sixel, kitty, caca
+  PLAYSTREAM_VO      Terminal video output driver (default: tct, fallback: caca).
+                     Common values: tct, sixel, kitty, caca
+  PLAYSTREAM_FORMAT  yt-dlp format selector (default: up to 360p, non-AV1 preferred).
+  PLAYSTREAM_DEBUG   Set to 1 to keep mpv/stderr output visible for debugging.
 
 Examples:
   playstream-cli "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -55,8 +57,26 @@ if ! grep -qw "$VO" <<<"$VO_LIST"; then
     fi
 fi
 
+DEFAULT_FORMAT="${PLAYSTREAM_FORMAT:-bestvideo[height<=360][vcodec!^=av01]+bestaudio/bestvideo[height<=360]+bestaudio/best[height<=360]/best}"
+
+if [[ "${PLAYSTREAM_DEBUG:-0}" == "1" ]]; then
+    exec mpv \
+        --vo="$VO" \
+        --ytdl=yes \
+        --ytdl-format="$DEFAULT_FORMAT" \
+        --ytdl-raw-options-append="no-playlist=" \
+        --script-opts-append="ytdl_hook-ytdl_path=$YTDLP_BIN" \
+        --script-opts-append="ytdl_hook-try_ytdl_first=yes" \
+        "$@"
+fi
+
 exec mpv \
     --vo="$VO" \
+    --really-quiet \
+    --msg-level=all=no \
     --ytdl=yes \
+    --ytdl-format="$DEFAULT_FORMAT" \
+    --ytdl-raw-options-append="no-playlist=" \
     --script-opts-append="ytdl_hook-ytdl_path=$YTDLP_BIN" \
-    "$@"
+    --script-opts-append="ytdl_hook-try_ytdl_first=yes" \
+    "$@" 2>/dev/null

@@ -7,6 +7,9 @@ Usage: playstream [mpv-options...] <url>
 
 Open a video stream in mpv using yt-dlp.
 
+Environment variables:
+  PLAYSTREAM_FORMAT  yt-dlp format selector (default: up to 1080p, non-AV1 preferred).
+
 Examples:
   playstream "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
   playstream --ytdl-format="bestvideo[height<=720]+bestaudio/best" "<url>"
@@ -35,7 +38,12 @@ if [[ -z "$YTDLP_BIN" ]]; then
     exit 1
 fi
 
+DEFAULT_FORMAT="${PLAYSTREAM_FORMAT:-bestvideo[height<=1080][vcodec!^=av01]+bestaudio/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best}"
+
 exec mpv \
     --ytdl=yes \
+    --ytdl-format="$DEFAULT_FORMAT" \
+    --ytdl-raw-options-append="no-playlist=" \
     --script-opts-append="ytdl_hook-ytdl_path=$YTDLP_BIN" \
+    --script-opts-append="ytdl_hook-try_ytdl_first=yes" \
     "$@"
