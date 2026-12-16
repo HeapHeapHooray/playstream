@@ -13,7 +13,7 @@ INSTALL_DIR="${PLAYSTREAM_INSTALL_DIR:-$HOME/.local/share/playstream}"
 BIN_DIR="${PLAYSTREAM_BIN_DIR:-$HOME/.local/bin}"
 BASHRC="${PLAYSTREAM_BASHRC:-$HOME/.bashrc}"
 
-YTDLP_RELEASE_URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+UV_INSTALLER_URL="https://astral.sh/uv/install.sh"
 SCRIPTS=("playstream.sh" "playstream-cli.sh")
 
 log() {
@@ -54,14 +54,13 @@ install_system_deps() {
 
     command -v mpv >/dev/null 2>&1 || missing+=("mpv")
     command -v ffmpeg >/dev/null 2>&1 || missing+=("ffmpeg")
-    command -v python3 >/dev/null 2>&1 || missing+=("python3")
 
     if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
         missing+=("curl")
     fi
 
     if [[ ${#missing[@]} -eq 0 ]]; then
-        log "System dependencies (mpv, ffmpeg, python3) are already installed."
+        log "System dependencies (mpv, ffmpeg) are already installed."
         return 0
     fi
 
@@ -71,16 +70,7 @@ install_system_deps() {
         run_privileged env DEBIAN_FRONTEND=noninteractive apt-get update -qq </dev/null
         run_privileged env DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}" </dev/null
     elif command -v pacman >/dev/null 2>&1; then
-        local arch_pkgs=()
-        local pkg
-        for pkg in "${missing[@]}"; do
-            if [[ "$pkg" == "python3" ]]; then
-                arch_pkgs+=("python")
-            else
-                arch_pkgs+=("$pkg")
-            fi
-        done
-        run_privileged pacman -Sy --noconfirm --needed "${arch_pkgs[@]}" </dev/null
+        run_privileged pacman -Sy --noconfirm --needed "${missing[@]}" </dev/null
     elif command -v dnf >/dev/null 2>&1; then
         run_privileged dnf install -y "${missing[@]}" </dev/null
     elif command -v zypper >/dev/null 2>&1; then
@@ -95,28 +85,59 @@ install_system_deps() {
     fi
 }
 
-install_yt_dlp() {
-    export PATH="$BIN_DIR:$PATH"
+install_uv() {
+    export PATH="$BIN_DIR:$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
-    if command -v yt-dlp >/dev/null 2>&1; then
-        log "yt-dlp is already installed at $(command -v yt-dlp)"
+    if command -v uv >/dev/null 2>&1; then
+        log "uv is already installed at $(command -v uv)"
         return 0
     fi
 
-    log "Installing yt-dlp into $BIN_DIR/yt-dlp..."
+    log "Installing uv into $BIN_DIR..."
     mkdir -p "$BIN_DIR"
 
-    local tmp_file
-    tmp_file="$(mktemp "${BIN_DIR}/yt-dlp.XXXXXX")"
-    if ! download_file "$YTDLP_RELEASE_URL" "$tmp_file"; then
-        rm -f "$tmp_file"
-        err "Failed to download yt-dlp from $YTDLP_RELEASE_URL"
+    local tmp_installer
+    tmp_installer="$(mktemp)"
+    if ! download_file "$UV_INSTALLER_URL" "$tmp_installer"; then
+        rm -f "$tmp_installer"
+        err "Failed to download uv installer from $UV_INSTALLER_URL"
         return 1
     fi
 
-    chmod +x "$tmp_file"
-    mv "$tmp_file" "$BIN_DIR/yt-dlp"
-    log "Installed yt-dlp ($("$BIN_DIR/yt-dlp" --version 2>/dev/null || echo 'unknown version'))"
+    if ! env UV_INSTALL_DIR="$BIN_DIR" UV_NO_MODIFY_PATH=1 sh "$tmp_installer" </dev/null; then
+        rm -f "$tmp_installer"
+        err "uv installation failed."
+        return 1
+    fi
+    rm -f "$tmp_installer"
+
+    if ! command -v uv >/dev/null 2>&1; then
+        err "uv was installed but could not be found in PATH ($BIN_DIR)."
+        return 1
+    fi
+
+    log "Installed $(uv --version)"
+}
+
+install_yt_dlp() {
+    export PATH="$BIN_DIR:$HOME/.local/bin:$PATH"
+    mkdir -p "$BIN_DIR"
+
+    if uv tool list 2>/dev/null | grep -q '^yt-dlp '; then
+        log "yt-dlp is already installed via uv; ensuring latest version..."
+        UV_TOOL_BIN_DIR="$BIN_DIR" uv tool upgrade yt-dlp </dev/null \
+            || log "Warning: could not upgrade yt-dlp; keeping existing installation."
+    else
+        log "Installing yt-dlp via uv..."
+        UV_TOOL_BIN_DIR="$BIN_DIR" uv tool install --force yt-dlp </dev/null
+    fi
+
+    if command -v yt-dlp >/dev/null 2>&1; then
+        log "yt-dlp ready ($(yt-dlp --version 2>/dev/null || echo 'unknown version')) at $(command -v yt-dlp)"
+    else
+        err "yt-dlp installation completed, but yt-dlp was not found in $BIN_DIR."
+        return 1
+    fi
 }
 
 install_scripts() {
@@ -166,7 +187,6 @@ configure_bashrc() {
         !skip       { print }
     ' "$BASHRC" > "$tmp_file"
 
-    # Trim trailing blank lines cleanly before appending the managed block
     cat >> "$tmp_file" <<EOF
 ${start_marker}
 case ":\$PATH:" in
@@ -185,6 +205,7 @@ EOF
 main() {
     log "Starting playstream setup..."
     install_system_deps
+    install_uv
     install_yt_dlp
     install_scripts
     configure_bashrc
